@@ -1,17 +1,17 @@
 [project]
 name = "icupoc"
 version = "0.1.0"
-description = "Binding for ICU MessageFormat in Python"
+description = "Proof-of-concept ICU MessageFormat binding"
 readme = "README.md"
 authors = [
     { name = "Adam Johnson", email = "me@adamj.eu" }
 ]
-requires-python = ">=3.13"
+requires-python = ">=3.8"
 dependencies = []
 
-[project.scripts]
-icupoc = "icupoc:main"
-
 [build-system]
-requires = ["uv_build>=0.9.13,<0.10.0"]
-build-backend = "uv_build"
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
