@@ -48,3 +48,15 @@ print(fmt.format({"num_guests": 1, "host": "Alice", "guest": "Bob"}))
 print(fmt.format({"num_guests": 5, "host": "Alice", "guest": "Bob"}))
 # "Alice invites Bob and 4 other people to the party."
 ```
+
+## Run the tests
+
+```
+$ uv run -m unittest
+Bytecode compiled 1 file in 39ms
+..
+----------------------------------------------------------------------
+Ran 2 tests in 0.000s
+
+OK
+```
