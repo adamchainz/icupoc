@@ -9,6 +9,8 @@
 
 #include <cstring>
 
+namespace {
+
 using icu::MessageFormat;
 using icu::UnicodeString;
 using icu::Formattable;
@@ -18,41 +20,36 @@ using icu::StringPiece;
 
 struct MessageFormatObject {
     PyObject_HEAD
-    MessageFormat *formatter;
+    MessageFormat* formatter;
 };
 
-static void
-MessageFormat_dealloc(MessageFormatObject *self)
-{
+void MessageFormat_dealloc(MessageFormatObject* self) {
     delete self->formatter;
-    Py_TYPE(self)->tp_free(reinterpret_cast<PyObject *>(self));
+    Py_TYPE(self)->tp_free(reinterpret_cast<PyObject*>(self));
 }
 
-static PyObject *
-MessageFormat_new(PyTypeObject *type, PyObject *args, PyObject *kwds)
-{
-    auto *self = reinterpret_cast<MessageFormatObject *>(type->tp_alloc(type, 0));
+PyObject* MessageFormat_new(PyTypeObject* type, PyObject* args, PyObject* kwds) {
+    auto* self = reinterpret_cast<MessageFormatObject*>(type->tp_alloc(type, 0));
     if (self != nullptr) {
         self->formatter = nullptr;
     }
-    return reinterpret_cast<PyObject *>(self);
+    return reinterpret_cast<PyObject*>(self);
 }
 
-static int
-MessageFormat_init(MessageFormatObject *self, PyObject *args, PyObject *kwds)
-{
-    const char *pattern;
-    const char *locale_str = "en_US";
+int MessageFormat_init(MessageFormatObject* self, PyObject* args, PyObject* kwds) {
+    const char* pattern;
+    const char* locale_str = "en_US";
     Py_ssize_t pattern_len;
-    UErrorCode status = U_ZERO_ERROR;
 
-    static char *kwlist[] = {const_cast<char *>("pattern"), const_cast<char *>("locale"), nullptr};
+    static const char* kwlist[] = {"pattern", "locale", nullptr};
 
-    if (!PyArg_ParseTupleAndKeywords(args, kwds, "s#|s", kwlist,
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "s#|s",
+                                     const_cast<char**>(kwlist),
                                      &pattern, &pattern_len, &locale_str)) {
         return -1;
     }
 
+    UErrorCode status = U_ZERO_ERROR;
     UnicodeString upattern = UnicodeString::fromUTF8(StringPiece(pattern, pattern_len));
     Locale locale(locale_str);
 
@@ -69,9 +66,7 @@ MessageFormat_init(MessageFormatObject *self, PyObject *args, PyObject *kwds)
     return 0;
 }
 
-static bool
-pyobject_to_formattable(PyObject *obj, Formattable &formattable)
-{
+bool pyobject_to_formattable(PyObject* obj, Formattable& formattable) {
     if (PyLong_Check(obj)) {
         long long_val = PyLong_AsLong(obj);
         if (long_val == -1 && PyErr_Occurred()) {
@@ -82,12 +77,11 @@ pyobject_to_formattable(PyObject *obj, Formattable &formattable)
     }
 
     if (PyUnicode_Check(obj)) {
-        const char *str_val = PyUnicode_AsUTF8(obj);
+        const char* str_val = PyUnicode_AsUTF8(obj);
         if (str_val == nullptr) {
             return false;
         }
-        UnicodeString ustr = UnicodeString::fromUTF8(str_val);
-        formattable = Formattable(ustr);
+        formattable = Formattable(UnicodeString::fromUTF8(str_val));
         return true;
     }
 
@@ -101,20 +95,19 @@ pyobject_to_formattable(PyObject *obj, Formattable &formattable)
     return false;
 }
 
-static bool
-dict_to_parallel_arrays(PyObject *dict, UnicodeString *&names, Formattable *&values, int32_t &count)
-{
+bool dict_to_parallel_arrays(PyObject* dict, UnicodeString*& names,
+                             Formattable*& values, int32_t& count) {
     if (!PyDict_Check(dict)) {
         PyErr_SetString(PyExc_TypeError, "Argument must be a dictionary");
         return false;
     }
 
-    PyObject *keys = PyDict_Keys(dict);
+    PyObject* keys = PyDict_Keys(dict);
     if (keys == nullptr) {
         return false;
     }
 
-    count = PyList_Size(keys);
+    count = static_cast<int32_t>(PyList_Size(keys));
     if (count == 0) {
         Py_DECREF(keys);
         names = nullptr;
@@ -122,14 +115,14 @@ dict_to_parallel_arrays(PyObject *dict, UnicodeString *&names, Formattable *&val
         return true;
     }
 
-    std::unique_ptr<UnicodeString[]> names_ptr(new UnicodeString[count]);
-    std::unique_ptr<Formattable[]> values_ptr(new Formattable[count]);
+    auto names_ptr = std::make_unique<UnicodeString[]>(count);
+    auto values_ptr = std::make_unique<Formattable[]>(count);
 
-    for (int32_t i = 0; i < count; i++) {
-        PyObject *key = PyList_GetItem(keys, i);
-        PyObject *value = PyDict_GetItem(dict, key);
+    for (int32_t i = 0; i < count; ++i) {
+        PyObject* key = PyList_GetItem(keys, i);
+        PyObject* value = PyDict_GetItem(dict, key);
 
-        const char *key_str = PyUnicode_AsUTF8(key);
+        const char* key_str = PyUnicode_AsUTF8(key);
         if (key_str == nullptr) {
             Py_DECREF(keys);
             return false;
@@ -149,27 +142,25 @@ dict_to_parallel_arrays(PyObject *dict, UnicodeString *&names, Formattable *&val
     return true;
 }
 
-static PyObject *
-MessageFormat_format(MessageFormatObject *self, PyObject *args)
-{
-    PyObject *params_dict;
-    UErrorCode status = U_ZERO_ERROR;
+PyObject* MessageFormat_format(MessageFormatObject* self, PyObject* args) {
+    PyObject* params_dict;
 
     if (!PyArg_ParseTuple(args, "O!", &PyDict_Type, &params_dict)) {
         return nullptr;
     }
 
-    UnicodeString *argumentNames = nullptr;
-    Formattable *arguments = nullptr;
+    UnicodeString* argumentNames = nullptr;
+    Formattable* arguments = nullptr;
     int32_t count = 0;
 
     if (!dict_to_parallel_arrays(params_dict, argumentNames, arguments, count)) {
         return nullptr;
     }
 
-    std::unique_ptr<UnicodeString[]> names_guard(argumentNames);
-    std::unique_ptr<Formattable[]> values_guard(arguments);
+    auto names_guard = std::unique_ptr<UnicodeString[]>(argumentNames);
+    auto values_guard = std::unique_ptr<Formattable[]>(arguments);
 
+    UErrorCode status = U_ZERO_ERROR;
     UnicodeString result;
 
     if (count == 0) {
@@ -190,13 +181,13 @@ MessageFormat_format(MessageFormatObject *self, PyObject *args)
     return PyUnicode_FromString(utf8.c_str());
 }
 
-static PyMethodDef MessageFormat_methods[] = {
+PyMethodDef MessageFormat_methods[] = {
     {"format", reinterpret_cast<PyCFunction>(MessageFormat_format), METH_VARARGS,
      "Format the message with given parameters"},
-    {nullptr}
+    {nullptr, nullptr, 0, nullptr}
 };
 
-static PyTypeObject MessageFormatType = {
+PyTypeObject MessageFormatType = {
     PyVarObject_HEAD_INIT(nullptr, 0)
     .tp_name = "icupoc._icupoc.MessageFormat",
     .tp_doc = "ICU MessageFormat wrapper",
@@ -211,37 +202,31 @@ static PyTypeObject MessageFormatType = {
 
 struct LocaleObject {
     PyObject_HEAD
-    char *locale_id;
+    char* locale_id;
 };
 
-static void
-Locale_dealloc(LocaleObject *self)
-{
+void Locale_dealloc(LocaleObject* self) {
     PyMem_Free(self->locale_id);
-    Py_TYPE(self)->tp_free(reinterpret_cast<PyObject *>(self));
+    Py_TYPE(self)->tp_free(reinterpret_cast<PyObject*>(self));
 }
 
-static PyObject *
-Locale_new(PyTypeObject *type, PyObject *args, PyObject *kwds)
-{
-    auto *self = reinterpret_cast<LocaleObject *>(type->tp_alloc(type, 0));
+PyObject* Locale_new(PyTypeObject* type, PyObject* args, PyObject* kwds) {
+    auto* self = reinterpret_cast<LocaleObject*>(type->tp_alloc(type, 0));
     if (self != nullptr) {
         self->locale_id = nullptr;
     }
-    return reinterpret_cast<PyObject *>(self);
+    return reinterpret_cast<PyObject*>(self);
 }
 
-static int
-Locale_init(LocaleObject *self, PyObject *args, PyObject *kwds)
-{
-    const char *locale_id;
+int Locale_init(LocaleObject* self, PyObject* args, PyObject* kwds) {
+    const char* locale_id;
 
     if (!PyArg_ParseTuple(args, "s", &locale_id)) {
         return -1;
     }
 
     const size_t len = std::strlen(locale_id) + 1;
-    self->locale_id = static_cast<char *>(PyMem_Malloc(len));
+    self->locale_id = static_cast<char*>(PyMem_Malloc(len));
     if (self->locale_id == nullptr) {
         PyErr_NoMemory();
         return -1;
@@ -251,13 +236,11 @@ Locale_init(LocaleObject *self, PyObject *args, PyObject *kwds)
     return 0;
 }
 
-static PyObject *
-Locale_str(LocaleObject *self)
-{
+PyObject* Locale_str(LocaleObject* self) {
     return PyUnicode_FromString(self->locale_id ? self->locale_id : "");
 }
 
-static PyTypeObject LocaleType = {
+PyTypeObject LocaleType = {
     PyVarObject_HEAD_INIT(nullptr, 0)
     .tp_name = "icupoc._icupoc.Locale",
     .tp_doc = "ICU Locale wrapper",
@@ -270,9 +253,7 @@ static PyTypeObject LocaleType = {
     .tp_str = reinterpret_cast<reprfunc>(Locale_str),
 };
 
-static int
-icupoc_exec(PyObject *m)
-{
+int icupoc_exec(PyObject* m) {
     if (PyType_Ready(&MessageFormatType) < 0) {
         return -1;
     }
@@ -282,27 +263,28 @@ icupoc_exec(PyObject *m)
     }
 
     Py_INCREF(&MessageFormatType);
-    if (PyModule_AddObject(m, "MessageFormat", reinterpret_cast<PyObject *>(&MessageFormatType)) < 0) {
+    if (PyModule_AddObject(m, "MessageFormat",
+                          reinterpret_cast<PyObject*>(&MessageFormatType)) < 0) {
         Py_DECREF(&MessageFormatType);
         return -1;
     }
 
     Py_INCREF(&LocaleType);
-    if (PyModule_AddObject(m, "Locale", reinterpret_cast<PyObject *>(&LocaleType)) < 0) {
+    if (PyModule_AddObject(m, "Locale",
+                          reinterpret_cast<PyObject*>(&LocaleType)) < 0) {
         Py_DECREF(&LocaleType);
-        Py_DECREF(&MessageFormatType);
         return -1;
     }
 
     return 0;
 }
 
-static PyModuleDef_Slot icupoc_slots[] = {
-    {Py_mod_exec, reinterpret_cast<void *>(icupoc_exec)},
+PyModuleDef_Slot icupoc_slots[] = {
+    {Py_mod_exec, reinterpret_cast<void*>(icupoc_exec)},
     {0, nullptr}
 };
 
-static PyModuleDef icumodule = {
+PyModuleDef icumodule = {
     PyModuleDef_HEAD_INIT,
     .m_name = "_icupoc",
     .m_doc = "ICU MessageFormat bindings",
@@ -310,8 +292,8 @@ static PyModuleDef icumodule = {
     .m_slots = icupoc_slots,
 };
 
-PyMODINIT_FUNC
-PyInit__icupoc(void)
-{
+}  // anonymous namespace
+
+PyMODINIT_FUNC PyInit__icupoc() {
     return PyModuleDef_Init(&icumodule);
 }
