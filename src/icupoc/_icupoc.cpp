@@ -61,11 +61,11 @@ MessageFormat_init(MessageFormatObject *self, PyObject *args, PyObject *kwds)
 
     /* Create MessageFormat */
     self->formatter = new MessageFormat(upattern, locale, status);
-    
+
     if (U_FAILURE(status)) {
         delete self->formatter;
         self->formatter = NULL;
-        PyErr_Format(PyExc_ValueError, "Failed to create MessageFormat: %s", 
+        PyErr_Format(PyExc_ValueError, "Failed to create MessageFormat: %s",
                      u_errorName(status));
         return -1;
     }
@@ -126,11 +126,11 @@ dict_to_parallel_arrays(PyObject *dict, UnicodeString *&names, Formattable *&val
 
     names = new UnicodeString[count];
     values = new Formattable[count];
-    
+
     for (int32_t i = 0; i < count; i++) {
         PyObject *key = PyList_GetItem(keys, i);
         PyObject *value = PyDict_GetItem(dict, key);
-        
+
         // Convert key to UnicodeString
         const char *key_str = PyUnicode_AsUTF8(key);
         if (key_str == NULL) {
@@ -140,7 +140,7 @@ dict_to_parallel_arrays(PyObject *dict, UnicodeString *&names, Formattable *&val
             return false;
         }
         names[i] = UnicodeString::fromUTF8(key_str);
-        
+
         // Convert value to Formattable
         if (!pyobject_to_formattable(value, values[i])) {
             delete[] names;
@@ -167,7 +167,7 @@ MessageFormat_format(MessageFormatObject *self, PyObject *args)
     UnicodeString *argumentNames = NULL;
     Formattable *arguments = NULL;
     int32_t count = 0;
-    
+
     if (!dict_to_parallel_arrays(params_dict, argumentNames, arguments, count)) {
         return NULL;
     }
@@ -186,7 +186,7 @@ MessageFormat_format(MessageFormatObject *self, PyObject *args)
     }
 
     if (U_FAILURE(status)) {
-        PyErr_Format(PyExc_RuntimeError, "Failed to format message: %s", 
+        PyErr_Format(PyExc_RuntimeError, "Failed to format message: %s",
                      u_errorName(status));
         return NULL;
     }
@@ -280,42 +280,45 @@ static PyTypeObject LocaleType = {
     .tp_str = (reprfunc)Locale_str,
 };
 
-/* Module definition */
-static PyModuleDef icumodule = {
-    PyModuleDef_HEAD_INIT,
-    .m_name = "_icu",
-    .m_doc = "ICU MessageFormat bindings",
-    .m_size = -1,
-};
-
-PyMODINIT_FUNC
-PyInit__icu(void)
+static int
+icu_exec(PyObject *m)
 {
-    PyObject *m;
-
     if (PyType_Ready(&MessageFormatType) < 0)
-        return NULL;
+        return -1;
 
     if (PyType_Ready(&LocaleType) < 0)
-        return NULL;
-
-    m = PyModule_Create(&icumodule);
-    if (m == NULL)
-        return NULL;
+        return -1;
 
     Py_INCREF(&MessageFormatType);
     if (PyModule_AddObject(m, "MessageFormat", (PyObject *)&MessageFormatType) < 0) {
         Py_DECREF(&MessageFormatType);
-        Py_DECREF(m);
-        return NULL;
+        return -1;
     }
 
     Py_INCREF(&LocaleType);
     if (PyModule_AddObject(m, "Locale", (PyObject *)&LocaleType) < 0) {
         Py_DECREF(&LocaleType);
-        Py_DECREF(m);
-        return NULL;
+        return -1;
     }
 
-    return m;
+    return 0;
+}
+
+static PyModuleDef_Slot icu_slots[] = {
+    {Py_mod_exec, (void *)icu_exec},
+    {0, NULL}
+};
+
+static PyModuleDef icumodule = {
+    PyModuleDef_HEAD_INIT,
+    .m_name = "_icu",
+    .m_doc = "ICU MessageFormat bindings",
+    .m_size = 0,
+    .m_slots = icu_slots,
+};
+
+PyMODINIT_FUNC
+PyInit__icu(void)
+{
+    return PyModuleDef_Init(&icumodule);
 }

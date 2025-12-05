@@ -86,8 +86,8 @@ extra_link_args = [
 extra_compile_args.append("-std=c++17")
 
 _icu_extension = Extension(
-    "icupoc._icu",
-    sources=["src/icupoc/_icu.cpp"],
+    "icupoc._icupoc",
+    sources=["src/icupoc/_icupoc.cpp"],
     include_dirs=include_dirs,
     library_dirs=library_dirs,
     libraries=libraries,
